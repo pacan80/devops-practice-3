@@ -1,0 +1,31 @@
+name: Full Stack Application Deployment Test
+on:
+push:
+branches: [ main ]
+workflow_dispatch:
+env:
+COMPOSE_PROJECT_NAME: practice3
+jobs:
+deploy-and-test:
+runs-on: self-hosted
+steps:
+- uses: actions/checkout@v4
+- name: Create .env file from secrets
+run: |
+cat > .env << 'ENV_END'
+DB_HOST=${{ secrets.DB_HOST }}
+DB_PORT=${{ secrets.DB_PORT }}
+DB_NAME=${{ secrets.DB_NAME }}
+DB_USER=${{ secrets.DB_USER }}
+DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+APP_PORT=${{ secrets.APP_PORT }}
+APP_SECRET=${{ secrets.APP_SECRET }}
+API_KEY=${{ secrets.API_KEY }}
+COMPOSE_PROJECT_NAME=${{ env.COMPOSE_PROJECT_NAME }}
+ENV_END
+sed 's/=./=**/' .env
+- name: Deploy with Docker Compose
+run: |
+docker compose -p practice3 up -d
+sleep 15
+docker compose -p practice3 ps
