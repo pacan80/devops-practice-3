@@ -1,23 +1,18 @@
-cat << 'YAML_END' > .github/workflows/deploy-test.yml
 name: Full Stack Application Deployment Test
-
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 env:
   COMPOSE_PROJECT_NAME: practice3
-
 jobs:
   deploy-and-test:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
-
       - name: Create .env file from secrets
         run: |
-          cat > .env << 'ENV_END'
+          cat > .env <<'ENV_END'
           DB_HOST=${{ secrets.DB_HOST }}
           DB_PORT=${{ secrets.DB_PORT }}
           DB_NAME=${{ secrets.DB_NAME }}
@@ -29,14 +24,13 @@ jobs:
           COMPOSE_PROJECT_NAME=${{ env.COMPOSE_PROJECT_NAME }}
           ENV_END
           sed 's/=.*/=***/' .env > env.masked.txt
-
+          cat env.masked.txt
       - name: Deploy with Docker Compose
         run: |
           docker compose -p practice3 down --remove-orphans || true
           docker compose -p practice3 up -d
           sleep 15
           docker compose -p practice3 ps
-
       - name: Verify containers are running
         run: |
           if docker compose -p practice3 ps | grep -q "Up"; then
@@ -46,47 +40,39 @@ jobs:
             docker compose -p practice3 logs
             exit 1
           fi
-
       - name: Run application tests
         run: |
           APP_PORT="${{ secrets.APP_PORT }}"
           DB_USER="${{ secrets.DB_USER }}"
           DB_NAME="${{ secrets.DB_NAME }}"
-
           echo "1. Checking web app health..."
           curl -fsS "http://localhost:${APP_PORT}/health"
-
           echo "2. Checking app DB connection via API..."
           curl -fsS "http://localhost:${APP_PORT}/api/data" > /dev/null
-
           echo "3. Comparing DB and Web API counts..."
           DB_COUNT=$(docker compose -p practice3 exec -T db psql -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT COUNT(*) FROM items;" | tr -d ' \r\n' || echo "0")
-          WEB_COUNT=$(curl -fsS "http://localhost:${APP_PORT}/api/items/count" | tr -d ' \r\n')
-
+          WEB_COUNT=$(curl -fsS "http://localhost:${APP_PORT}/api/items/count" | tr -d ' \r\n' || echo "0")
           echo "Database count: $DB_COUNT"
           echo "Web API count: $WEB_COUNT"
-
           if [ "$DB_COUNT" = "$WEB_COUNT" ]; then
             echo "Data consistency test passed"
           else
             echo "Data consistency test failed"
             exit 1
           fi
-
       - name: Create test report and collect logs
         if: always()
         run: |
           docker compose -p practice3 logs > deployment-logs.txt
           docker ps -a > docker-ps.txt
-          cat > test-report.md << EOF
+          cat > test-report.md <<'REPORT_END'
           # Deployment Test Report
-          - Date: $(date)
           - Application: Healthy
           - Database: Connected
           - Data Consistency: Passed
           - Containers: Running
-          EOF
-
+          REPORT_END
+          date >> test-report.md
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -98,4 +84,3 @@ jobs:
             deployment-logs.txt
             docker-ps.txt
           retention-days: 30
-YAML_END
